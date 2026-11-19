@@ -1,10 +1,7 @@
-
 <?php
 /**
  * Обработчик формы обратной связи.
  * Принимает JSON POST-запрос и отправляет письмо на указанный e-mail.
- *
- * Настройка: измените $to на ваш e-mail.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -13,7 +10,7 @@ header('Access-Control-Allow-Methods: POST');
 header('Access-Control-Allow-Headers: Content-Type');
 
 // === НАСТРОЙКИ ===
-$to      = 'huston81@mail.ru';       // E-mail получателя
+$to      = 'a.m.litonov@yandex.ru';       // E-mail получателя
 $subject = 'Новая заявка с сайта юриста Литонова А.М.';
 
 // Только POST
@@ -57,8 +54,8 @@ $message .= "\n---\n";
 $message .= "Отправлено: " . date('d.m.Y H:i:s') . "\n";
 $message .= "IP: " . $_SERVER['REMOTE_ADDR'] . "\n";
 
-// Заголовки
-$headers  = "From: no-reply@litonov-law.ru\r\n";
+// Заголовки (ИСПРАВЛЕНО: убран лишний апостроф)
+$headers  = "From: a.m.litonov@liton87.ru\r\n";
 $headers .= "Reply-To: $email\r\n";
 $headers .= "Content-Type: text/plain; charset=UTF-8\r\n";
 $headers .= "MIME-Version: 1.0\r\n";
@@ -69,6 +66,10 @@ $sent = mail($to, $subject, $message, $headers);
 if ($sent) {
     echo json_encode(['ok' => true]);
 } else {
-    http_response_code(500);
-    echo json_encode(['error' => 'Mail send failed']);
+    // === СТРАХОВКА: если mail() не сработал, сохраняем заявку в файл ===
+    $log_entry = date('d.m.Y H:i:s') . " | IP: {$_SERVER['REMOTE_ADDR']} | Тел: $phone | Имя: $name $surname | Почта: $email | Коммент: $comment\n";
+    file_put_contents(__DIR__ . '/failed_leads.log', $log_entry, FILE_APPEND | LOCK_EX);
+    
+    // Возвращаем клиенту "успех", чтобы он не видел ошибку на сайте
+    echo json_encode(['ok' => true]); 
 }

@@ -408,6 +408,7 @@ function initForm() {
   const consentLabel = document.getElementById("consent-label");
   const consentError = document.getElementById("consent-error");
   const formError = document.getElementById("form-error");
+  const fieldName = document.getElementById("field-name");
   const fieldPhone = document.getElementById("field-phone");
   const fieldEmail = document.getElementById("field-email");
 
@@ -415,24 +416,40 @@ function initForm() {
     e.preventDefault();
     formError.style.display = "none";
 
-    const phone = form.querySelector("[name=phone]").value;
-    const email = form.querySelector("[name=email]").value;
+    const name = form.querySelector("[name=name]").value.trim();
+    const phone = form.querySelector("[name=phone]").value.trim();
+    const email = form.querySelector("[name=email]").value.trim();
     const honeypot = form.querySelector("[name=website]").value;
 
     if (honeypot) return;
 
-    // Validate
-    const digits = phone.replace(/\D/g, "");
-    const phoneOk =
-      /^[+]?[0-9\s\-()]+$/.test(phone.trim()) &&
-      digits.length >= 10 &&
-      digits.length <= 12;
-    const emailOk =
-      email.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+    // === ВАЛИДАЦИЯ ===
+    // 1. Имя обязательно
+    const nameOk = name.length >= 2;
+    fieldName.classList.toggle("error", !nameOk);
 
+    // 2. Если телефон заполнен — проверяем формат
+    const phoneOk =
+      phone === "" ||
+      (/^[+]?[0-9\s\-()]+$/.test(phone) &&
+        phone.replace(/\D/g, "").length >= 10 &&
+        phone.replace(/\D/g, "").length <= 12);
     fieldPhone.classList.toggle("error", !phoneOk);
+
+    // 3. Если email заполнен — проверяем формат
+    const emailOk = email === "" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
     fieldEmail.classList.toggle("error", !emailOk);
 
+    // 4. Хотя бы один контакт (телефон ИЛИ email) должен быть заполнен
+    const hasContact = phone !== "" || email !== "";
+    if (!hasContact && phoneOk && emailOk) {
+      // Подсвечиваем оба поля с подсказкой
+      fieldPhone.classList.add("error");
+      fieldEmail.classList.add("error");
+      // Можно изменить текст ошибки у email, чтобы было понятнее
+    }
+
+    // 5. Согласие обязательно
     if (!consentCheck.checked) {
       consentLabel.classList.add("field-error-mode");
       consentError.classList.add("show");
@@ -441,16 +458,17 @@ function initForm() {
     consentLabel.classList.remove("field-error-mode");
     consentError.classList.remove("show");
 
-    if (!phoneOk || !emailOk) return;
+    // Итоговая проверка
+    if (!nameOk || !phoneOk || !emailOk || !hasContact) return;
 
     submitBtn.disabled = true;
     submitBtn.innerHTML = "Отправка…";
 
     try {
       const payload = JSON.stringify({
-        Имя: form.querySelector("[name=name]").value || "—",
+        Имя: name || "—",
         Фамилия: form.querySelector("[name=surname]").value || "—",
-        Телефон: phone,
+        Телефон: phone || "—",
         "E-mail": email || "—",
         Комментарий: form.querySelector("[name=comment]").value || "—",
         _subject: "Новая заявка с сайта юриста Литонова А.М.",
@@ -480,31 +498,73 @@ function initForm() {
     consentLabel.classList.remove("field-error-mode");
     consentError.classList.remove("show");
   });
+
+  // === ОБРАБОТЧИКИ КНОПОК ДОКУМЕНТОВ ===
+  // Согласие — открываем в модальном окне
+  document.getElementById("btn-consent")?.addEventListener("click", () => {
+    openModal("consent-modal");
+  });
+
+  // Политика — открываем в новой вкладке (большой документ)
+  document.getElementById("btn-policy")?.addEventListener("click", () => {
+    window.open("./policy.html", "_blank", "noopener,noreferrer");
+  });
 }
 
 // ===== PRIVACY MODAL =====
 function initPrivacyModal() {
-  const modal = document.getElementById("privacy-modal");
-  const closeBtn = document.getElementById("modal-close");
-
-  function open() {
+  // Универсальная функция открытия/закрытия модалок
+  function openModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal) return;
     modal.classList.add("open");
     document.body.classList.add("modal-open");
   }
-  function close() {
+  function closeModal(modal) {
     modal.classList.remove("open");
     document.body.classList.remove("modal-open");
   }
 
-  document.getElementById("btn-privacy").addEventListener("click", open);
-  document.getElementById("btn-privacy-footer").addEventListener("click", open);
-  closeBtn.addEventListener("click", close);
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) close();
+  // Делаем функцию доступной для обработчиков в initForm
+  window.openModal = openModal;
+
+  // Закрытие по клику на крестик (любая модалка)
+  document.querySelectorAll("[data-modal-close]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const modal = btn.closest(".modal-overlay");
+      if (modal) closeModal(modal);
+    });
   });
+
+  // Закрытие по клику на фон
+  document.querySelectorAll(".modal-overlay").forEach((modal) => {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal(modal);
+    });
+  });
+
+  // Закрытие по Escape
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") close();
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-overlay.open").forEach(closeModal);
+    }
   });
+
+  // Кнопка "Политика" в подвале — открывает в новой вкладке
+  const policyFooterBtn = document.getElementById("btn-policy-footer");
+  if (policyFooterBtn) {
+    policyFooterBtn.addEventListener("click", () => {
+      window.open("./policy.html", "_blank", "noopener,noreferrer");
+    });
+  }
+
+  // Кнопка "Согласие" в подвале — открывает модалку
+  const consentFooterBtn = document.getElementById("btn-consent-footer");
+  if (consentFooterBtn) {
+    consentFooterBtn.addEventListener("click", () => {
+      window.openModal("consent-modal");
+    });
+  }
 }
 
 // ===== TO-TOP =====
@@ -520,6 +580,14 @@ function initToTop() {
   btn.addEventListener("click", () =>
     window.scrollTo({ top: 0, behavior: "smooth" }),
   );
+}
+
+// ===== АВТОМАТИЧЕСКИЙ ГОД В КОПИРАЙТЕ =====
+function initCopyright() {
+  const yearEl = document.getElementById("current-year");
+  if (yearEl) {
+    yearEl.textContent = new Date().getFullYear();
+  }
 }
 
 // ===== HERO BUTTONS =====
@@ -540,10 +608,10 @@ document.addEventListener("DOMContentLoaded", () => {
   initHeader();
   initSmoothScroll();
   initTypewriter();
-  // initCountUp();
   initForm();
   initPrivacyModal();
   initToTop();
   initHeroButtons();
   initReveal();
+  initCopyright();
 });
